@@ -4,6 +4,9 @@
 #include <limits>
 #include <sstream>
 #include <fstream>
+#include <vector>
+#include <cmath>
+#include <cassert>
 
 namespace octoon
 {
@@ -237,11 +240,11 @@ namespace octoon
 							float uvw[3];
 							uvw[0] = frac(u * size);
 							uvw[1] = v;
-							uvw[2] = u - uvw[0] / size;
+							uvw[2] = u - uvw[0] / float(size);
 
-							uvw[0] *= size / float(size - 1);
-							uvw[1] *= size / float(size - 1);
-							uvw[2] *= size / float(size - 1);
+							uvw[0] *= float(size) / float(size - 1);
+							uvw[1] *= float(size) / float(size - 1);
+							uvw[2] *= float(size) / float(size - 1);
 
 							std::size_t n = (width * y + x) * channel;
 							data[n + 0] = cast<T>(uvw[0]);
@@ -250,7 +253,7 @@ namespace octoon
 						}
 					}
 				}
-				
+
 				/*
 				* @brief 创建3D lut 查找表
 				* @param[in] s .cube文件的起始内容
@@ -341,7 +344,7 @@ namespace octoon
 					else
 					{
 						throw parse_error::create(0, 0, "The lut element does not match the size of lut");
-					}					
+					}
 				}
 
 				/*
