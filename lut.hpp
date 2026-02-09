@@ -4,6 +4,10 @@
 #include <limits>
 #include <sstream>
 #include <fstream>
+#include <vector>
+#include <cmath>
+#include <memory>
+#include <cassert>
 
 namespace octoon
 {
@@ -173,12 +177,14 @@ namespace octoon
 			class basic_lut
 			{
 			public:
-				std::string name;
-
-				std::uint32_t width;
-				std::uint32_t height;
-				std::uint8_t channel;
-				std::unique_ptr<T[]> data;
+				std::string 	name;
+				std::uint32_t 	width = 0;
+				std::uint32_t 	height = 0;
+				std::uint8_t 	channel = 0;
+				bool inVideoRange = false;
+				bool outVideoRange = false;
+				std::unique_ptr<T[]> data;				// 处理成长条形的 2D 纹理结构
+				std::vector<T> 		 oriData;			// 原始的 Lut 数据
 
 				basic_lut() noexcept {};
 
@@ -237,11 +243,11 @@ namespace octoon
 							float uvw[3];
 							uvw[0] = frac(u * size);
 							uvw[1] = v;
-							uvw[2] = u - uvw[0] / size;
+							uvw[2] = u - uvw[0] / float(size);
 
-							uvw[0] *= size / float(size - 1);
-							uvw[1] *= size / float(size - 1);
-							uvw[2] *= size / float(size - 1);
+							uvw[0] *= float(size) / float(size - 1);
+							uvw[1] *= float(size) / float(size - 1);
+							uvw[2] *= float(size) / float(size - 1);
 
 							std::size_t n = (width * y + x) * channel;
 							data[n + 0] = cast<T>(uvw[0]);
@@ -250,7 +256,7 @@ namespace octoon
 						}
 					}
 				}
-				
+
 				/*
 				* @brief 创建3D lut 查找表
 				* @param[in] s .cube文件的起始内容
@@ -273,16 +279,29 @@ namespace octoon
 
 					std::string line;
 					std::uint32_t size = 0;
-
-					std::vector<float> values;
+					this->oriData.reserve(1024);
 
 					while (std::getline(stream, line))
 					{
 						if (line.empty())
 							continue;
 
-						if (line[0] == '#')
+						if (line.find_first_not_of(" \t\r\n") == std::string::npos)
+					        continue;
+
+						size_t firstChar = line.find_first_not_of(" \t\r\n");
+						if (line[firstChar] == '#')
 							continue;
+
+						// DaVinci Resolve/Developer/LUT/README.txt
+						if (line.find("LUT_IN_VIDEO_RANGE") != std::string::npos) {
+							inVideoRange = true;
+							continue;
+						}
+						if (line.find("LUT_OUT_VIDEO_RANGE") != std::string::npos) {
+							outVideoRange = true;
+							continue;
+						}
 
 						if (line.compare(0, 5, "TITLE") == 0)
 						{
@@ -310,12 +329,13 @@ namespace octoon
 						std::istringstream sin(line);
 						sin >> r >> g >> b;
 
-						values.push_back(r);
-						values.push_back(g);
-						values.push_back(b);
+						this->oriData.push_back(cast<T>(r));
+						this->oriData.push_back(cast<T>(g));
+						this->oriData.push_back(cast<T>(b));
 					}
 
-					if (values.size() == size * size * size * 3)
+					// LOGI("[%s %d] size:[%zu], oriDataCnt:[%zu]\n", __func__, __LINE__, size, this->oriData.size());
+					if (this->oriData.size() == size * size * size * 3)
 					{
 						this->width = size * size;
 						this->height = size;
@@ -331,9 +351,9 @@ namespace octoon
 									auto dst = (y * width + (z * size + x)) * this->channel;
 									auto src = (z * width + (y * size + x)) * this->channel;
 
-									this->data[dst + 0] = cast<T>(values[src + 0]);
-									this->data[dst + 1] = cast<T>(values[src + 1]);
-									this->data[dst + 2] = cast<T>(values[src + 2]);
+									this->data[dst + 0] = cast<T>(this->oriData[src + 0]);
+									this->data[dst + 1] = cast<T>(this->oriData[src + 1]);
+									this->data[dst + 2] = cast<T>(this->oriData[src + 2]);
 								}
 							}
 						}
@@ -341,7 +361,7 @@ namespace octoon
 					else
 					{
 						throw parse_error::create(0, 0, "The lut element does not match the size of lut");
-					}					
+					}
 				}
 
 				/*
@@ -752,5 +772,8 @@ namespace octoon
 		// image.save("C:\\Users\\Administrator\\Desktop\\1.png", "png");
 	}
 }
+
+using octoonLutUint8	= octoon::image::detail::basic_lut<std::uint8_t>;
+using octoonLutFloat 	= octoon::image::detail::basic_lut<float>;
 
 #endif
